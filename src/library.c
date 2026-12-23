@@ -24,6 +24,7 @@
 #include "xcursorint.h"
 #include <stdlib.h>
 #include <string.h>
+#include <glob.h>
 
 #ifndef ICONDIR
 #define ICONDIR "/usr/X11R6/lib/X11/icons"
@@ -38,6 +39,41 @@ typedef struct XcursorInherit {
     const char	*theme;
 } XcursorInherit;
 
+#ifdef GLOB_PATHS
+/*
+ * Each package's themes are in its own directory, so a path may have
+ * wildcards (/sw/<any package>/share/icons).  The theme search below takes
+ * directories: the path with each pattern's matches in its place.
+ */
+static const char *
+_XcursorExpandPath (const char *path)
+{
+    glob_t  dirs;
+    char    *full, *end;
+    size_t  i, len = 1;
+
+    if (!strchr (path, '*') ||
+	glob (path, GLOB_PATHS | GLOB_ONLYDIR | GLOB_NOMAGIC, NULL, &dirs) != 0)
+	return path;
+    for (i = 0; i < dirs.gl_pathc; i++)
+	len += strlen (dirs.gl_pathv[i]) + 1;
+    full = malloc (len);
+    if (full)
+    {
+	for (end = full, i = 0; i < dirs.gl_pathc; i++)
+	{
+	    if (i)
+		*end++ = ':';
+	    end = stpcpy (end, dirs.gl_pathv[i]);
+	}
+	*end = '\0';
+	path = full;
+    }
+    globfree (&dirs);
+    return path;
+}
+#endif
+
 const char *
 XcursorLibraryPath (void)
 {
@@ -48,6 +84,9 @@ XcursorLibraryPath (void)
 	path = getenv ("XCURSOR_PATH");
 	if (!path)
 	    path = XCURSORPATH;
+#ifdef GLOB_PATHS
+	path = _XcursorExpandPath (path);
+#endif
 	traceOpts((T_OPTION(XCURSOR_PATH) ": %s\n", NonNull(path)));
     }
     return path;
